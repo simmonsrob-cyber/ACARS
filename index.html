@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rob’s Charleston Printer V14</title>
+<title>Rob’s Charleston Printer V15</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Libre+Caslon+Display&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
@@ -189,6 +189,7 @@ input:focus-visible,textarea:focus-visible{outline-width:2px; outline-offset:0}
 .chip.arm,.chip.arm:hover:not(:disabled){background:var(--bad); border-color:var(--bad); color:#fff}
 .chip.done,.chip.done:hover:not(:disabled){background:#1f7a4e; border-color:#1f7a4e; color:#fff}
 #rowToFrom[hidden]{display:none}
+.rewrite[hidden]{display:none}
 .rewrite{display:flex; gap:6px; flex-wrap:nowrap; align-items:center; margin:7px 0 2px}
 .rewrite .chip{padding:4px 12px}
 .pv{margin-top:10px}
@@ -197,6 +198,15 @@ input:focus-visible,textarea:focus-visible{outline-width:2px; outline-offset:0}
 .pvh .bad{color:var(--bad); font-weight:700; font-style:normal}
 .pvpaper{background:#fff; color:#000; border:1px solid #d9d6cf; box-shadow:0 3px 0 #d9d6cf; padding:14px; font:14px/1.3 var(--mono); font-size:min(14px, calc((100vw - 92px) / 25.4)); width:calc((var(--lw,42) - 1) * 1ch + 30px); max-width:100%; overflow-x:auto}
 .pl{white-space:pre; min-height:1.3em}
+.todoopt{display:flex; align-items:center; gap:8px; margin:8px 0 4px}
+.todoopt label{margin:0}
+.todoopt input{width:auto; margin:0}
+.todoopt[hidden]{display:none}
+.pl.s-art.bub.bub{justify-content:flex-start; margin:0; width:auto; display:flex; align-items:center; gap:10px; min-height:1.9em; white-space:pre-wrap}
+.pl.s-art.bub i{flex:none; width:.95em; height:.95em; border:2px solid #000; border-radius:50%}
+.pl.s-art.bub i.none{border-color:transparent}
+.pl.s-art.bub u{flex:1; border-bottom:1.5px solid #000; height:1em; text-decoration:none}
+html[data-theme=todo]{--bg:#e6dcc8; --accent:var(--iron)}
 .pl.s-to{font-weight:700; font-size:1.2em}
 .pl.s-to .pad{font-size:calc(1em / 1.2); font-weight:400}      /* the spaces that center a bold line stay normal width, as on the printer */
 .pl.s-title{font-weight:700; font-size:2em}
@@ -1099,7 +1109,7 @@ li.job small{display:block; color:var(--fade)}
   <h1 class="sign" id="title"><svg class="ic" aria-hidden="true"><use href="#moon"/></svg><span>Rob’s Charleston Printer</span><svg class="ic" aria-hidden="true"><use href="#palm"/></svg></h1>
 </header>
 <p class="tag">Leave a note on the desk.</p>
-<div class="statusrow"><span id="status" class="status" hidden></span><span class="status ver">V14</span><button type="button" class="status installbtn" id="installBtn" hidden>Install app</button></div>
+<div class="statusrow"><span id="status" class="status" hidden></span><span class="status ver">V15</span><button type="button" class="status installbtn" id="installBtn" hidden>Install app</button></div>
 <div class="installhelp" id="installhelp" hidden><b>Install this as an app</b><p id="installHow"></p><button type="button" class="chip quiet" id="installLater">Not now</button></div>
 
 <div class="connhelp" id="connhelp" role="alert" hidden>
@@ -1135,6 +1145,7 @@ li.job small{display:block; color:var(--fade)}
     <div class="themes" role="group" aria-label="What the printout looks like">
       <button type="button" class="theme on" data-theme="receipt" aria-pressed="true">Receipt</button>
       <button type="button" class="theme" data-theme="plain" aria-pressed="false">Plain text</button>
+      <button type="button" class="theme" data-theme="todo" aria-pressed="false">To-do list</button>
     </div>
     <div class="row" id="rowToFrom">
       <div><label for="to" id="lbl-to">Who's it for?</label><input id="to" placeholder="The Office" autocomplete="off" maxlength="24"></div>
@@ -1142,6 +1153,7 @@ li.job small{display:block; color:var(--fade)}
     </div>
     <label for="msg"><span id="lbl-msg">Message</span> <span id="mcount" style="float:right"></span></label>
     <textarea id="msg" maxlength="12300" placeholder="Drink some water. Sweet tea does not count."></textarea>
+    <div class="todoopt" id="todoOpt" hidden><input type="checkbox" id="todoBlank" checked><label for="todoBlank">Add 3 blank bubbles at the bottom</label></div>
     <div class="rewrite" role="group" aria-label="Rewrite my message">
       <button type="button" class="chip" id="rw-south" title="Rewrites your words the way a Charleston grandmother would say them">Make it more Southern</button>
       <button type="button" class="chip quiet" id="rw-undo" title="Puts your own words back" disabled>Undo</button>
@@ -1450,7 +1462,7 @@ const NOT_CONNECTED = "Preview only. Nothing was printed. The printer can't be r
 
 /* ---------- themes: Receipt, Plain text ---------- */
 let theme = "receipt"; try { theme = localStorage.getItem("chs_theme") || "receipt"; } catch (e) {}
-if (!["receipt", "plain"].includes(theme)) theme = "receipt";
+if (!["receipt", "plain", "todo"].includes(theme)) theme = "receipt";
 let serverThemes = true;                        // does the printer server know about themes? (older versions don't)
 const colsN = () => state.cols || 42, lineW = () => colsN() - 1;
 const maxLines = () => state.max_lines || 300;
@@ -1492,7 +1504,24 @@ function plainLines(text){
   return out.map(l => [l, "body"]);
 }
 
+const bubW = () => state.bub_w || 30;
+function todoItems(text){                       // one task per line. A bullet or [ ] in front is dropped
+  return text.replace(/\r\n?/g, "\n").split("\n").map(x => asciiSafe(x).replace(/\t/g, " ").replace(/^\s*(?:[-*+]|\[[ xX]?\]|\([ xX]?\))\s*/, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+function todoLines(text, title){
+  const items = todoItems(text);
+  const day = new Date().toLocaleDateString("en-US", {weekday:"short", month:"short", day:"numeric", timeZone:"America/New_York"});
+  const out = [[asciiSafe(title).trim().slice(0, Math.floor(colsN() / 2)) || "To do", "title"], [day, "small"], ["=".repeat(lineW()), "body"]];
+  items.forEach(it => wrapLine(it, bubW()).forEach((w, i) => out.push(["bub:" + (i ? "0" : "1") + w.trim(), "art"])));
+  if (items.length && $("#todoBlank").checked) for (let i = 0; i < 3; i++) out.push(["bub:_", "art"]);
+  return out;
+}
+
 const read = () => {
+  if (theme === "todo"){
+    const msg = f.msg.value.replace(/\s+$/, ""), title = f.to.value.trim() || "To do";
+    return todoItems(msg).length ? {to:title.slice(0, 24), msg, from:"", theme, lines:todoLines(msg, title)} : {to:title.slice(0, 24), msg:"", from:"", theme};
+  }
   if (theme === "plain"){
     const msg = f.msg.value.replace(/\s+$/, "");
     return msg.trim() ? {to:"Plain text", msg, from:"", theme, lines:plainLines(msg)} : {to:"Plain text", msg:"", from:"", theme};
@@ -1527,6 +1556,12 @@ function artRow(name){
     });
     load(); row.append(img); return row;
   }
+  if (/^bub:[01_]/.test(name)){
+    const row = el("div", {className:"pl s-art bub"}), k = name[4];
+    row.append(el("i", {className:k === "0" ? "none" : ""}));
+    if (k === "_") row.append(el("u", {})); else row.append(document.createTextNode(name.slice(5)));      // text node, so a task can never be treated as page code
+    return row;
+  }
   name = ART_ALIAS[name] || name;
   const row = el("div", {className:"pl s-art " + (name.startsWith("to:") ? "toname" : name)});
   if (name.startsWith("to:")){ row.innerHTML = '<svg aria-hidden="true"><use href="#palm"/></svg>'; const b = el("b", {}); b.textContent = name.slice(3); row.append(b); }     // textContent, so a name can never be treated as page code
@@ -1547,7 +1582,7 @@ function renderPreview(t){
   if (theme === "receipt") return;
   const box = $("#pvpaper"), cnt = $("#pvcount");
   let lines = t.lines, dim = false;
-  if (!lines){ dim = true; lines = [["Paste above. The paper shows here.", "body"]]; }
+  if (!lines){ dim = true; lines = [[theme === "todo" ? "Type your tasks above. The paper shows here." : "Paste above. The paper shows here.", "body"]]; }
   renderLines(box, lines, dim);
   const n = t.lines ? t.lines.length : 0, lim = maxLines();
   cnt.className = n > lim ? "bad" : "";
@@ -1557,17 +1592,18 @@ function renderPreview(t){
 const THEME_TEXT = {
   receipt:{to:"Who’s it for?", toPh:"The Office", from:"From", fromPh:"Front Porch", msg:"Message", msgPh:"Drink some water. Sweet tea does not count."},
   plain:{to:"", toPh:"", from:"", fromPh:"", msg:"Anything you want printed", msgPh:"Paste or type here. The paper below is exactly what will print."},
+  todo:{to:"Title", toPh:"To do", from:"", fromPh:"", msg:"One task per line", msgPh:"Call the dentist\nOrder kite line\nFeed the sourdough starter"},
 };
 function setTheme(name, save = true){
   theme = name; if (save){ try { localStorage.setItem("chs_theme", name); } catch (e) {} }
   document.documentElement.dataset.theme = name;
-  $("#themeColor").setAttribute("content", {receipt:"#bfd3d0", plain:"#e8e4d8"}[name]);
+  $("#themeColor").setAttribute("content", {receipt:"#bfd3d0", plain:"#e8e4d8", todo:"#e6dcc8"}[name]);
   document.querySelectorAll(".theme[data-theme]").forEach(b => { const on = b.dataset.theme === name; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
   const L = THEME_TEXT[name];
   $("#lbl-to").textContent = L.to; f.to.placeholder = L.toPh; $("#lbl-from").textContent = L.from; f.from.placeholder = L.fromPh;
   $("#lbl-msg").textContent = L.msg; f.msg.placeholder = L.msgPh;
-  $("#rowToFrom").hidden = name === "plain";
-  f.msg.classList.toggle("mono", name === "plain");
+  $("#rowToFrom").hidden = name === "plain"; f.from.parentElement.hidden = name === "todo"; $("#todoOpt").hidden = name !== "todo"; document.querySelector(".rewrite").hidden = name === "todo";
+  f.msg.classList.toggle("mono", name === "plain" || name === "todo");
   paint();
 }
 document.querySelectorAll(".theme[data-theme]").forEach(b => b.addEventListener("click", () => setTheme(b.dataset.theme)));
@@ -1649,7 +1685,7 @@ $("#rw-undo").onclick = () => {
   say("Put your own words back."); paint();
 };
 f.msg.addEventListener("input", () => { if (f.msg.value !== rewriteShown){ rewriteOriginal = rewriteShown = null; $("#rw-undo").disabled = true; } });
-window.__chs = {wrapLine, wrapBlock, plainLines, southify, read, setTheme, asciiSafe, textParts, pictureLines};
+window.__chs = {todoLines, wrapLine, wrapBlock, plainLines, southify, read, setTheme, asciiSafe, textParts, pictureLines};
 
 
 function say(text, bad = false){
@@ -1673,7 +1709,7 @@ function fitMono(pre, maxPx){                     // make the longest line fit i
 }
 function showPaper(t){
   if (t.lines){                                   // love note or plain text: show the printout exactly as printed
-    $("#pth-lines").textContent = t.lines.map(l => l[0]).join("\n");
+    $("#pth-lines").textContent = t.lines.map(l => l[1] === "art" && /^bub:[01_]/.test(l[0]) ? ({"1":"( ) ", "0":"    ", "_":"( ) ______________________"}[l[0][4]] + l[0].slice(5)) : l[0]).join("\n");
     $("#pp-time").textContent = paperStamp();
     $("#paper").classList.remove("art"); $("#paper").classList.add("themed");
     popPaper(); fitMono($("#pth-lines"), 13); return;
@@ -1784,6 +1820,7 @@ function receiptLines(e){                          // the receipt printout, rebu
 function entryLines(l){                           // exactly what went to the paper
   if (Array.isArray(l.lines) && l.lines.length) return l.lines;
   if (l.theme === "plain") return plainLines(l.msg || "");
+  if (l.theme === "todo") return todoLines(l.msg || "", l.to || "To do");
   return receiptLines(l);
 }
 
@@ -1903,7 +1940,7 @@ async function reprintPrint(l){
 }
 function editPrint(l){                            // puts the print back in the form on the main page, as if you had typed it
   if (l.theme === "photo") return;
-  const t = l.theme === "plain" ? "plain" : "receipt";
+  const t = l.theme === "plain" ? "plain" : l.theme === "todo" ? "todo" : "receipt";
   closeDev(); closeMenu();
   if (theme !== t) setTheme(t);
   f.to.value = l.to || ""; f.from.value = l.from || ""; f.msg.value = l.msg || "";
@@ -2047,7 +2084,7 @@ $("#print").onclick = async () => {
     if (demo){ await new Promise(r => setTimeout(r, 700)); lastErr = true; say(pinIsBad() ? PIN_MSG : NOT_CONNECTED, true); refresh(); return; }   // keep the message so it can be sent again once connected
     const [sent] = await Promise.all([api("/api/print", {method:"POST", body:JSON.stringify(t)}), new Promise(r => setTimeout(r, 1100))]);
     printedId = sent && sent.id || null;
-    lastErr = false; showDone(t.theme === "plain" ? "Printed plain text." : "Printed for " + t.to + "."); showPaper(t); clearCompose(); refresh();
+    lastErr = false; showDone(t.theme === "plain" ? "Printed plain text." : t.theme === "todo" ? "Printed your to-do list." : "Printed for " + t.to + "."); showPaper(t); clearCompose(); refresh();
   } catch (e) { lastErr = true; say(e.message, true); }
   finally { btn.disabled = false; }
 };
