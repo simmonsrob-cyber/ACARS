@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rob’s Charleston Printer V18</title>
+<title>Rob’s Charleston Printer V19</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Libre+Caslon+Display&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
@@ -1109,7 +1109,7 @@ li.job small{display:block; color:var(--fade)}
   <h1 class="sign" id="title"><svg class="ic" aria-hidden="true"><use href="#moon"/></svg><span>Rob’s Charleston Printer</span><svg class="ic" aria-hidden="true"><use href="#palm"/></svg></h1>
 </header>
 <p class="tag">Leave a note on the desk.</p>
-<div class="statusrow"><span id="status" class="status" hidden></span><span class="status ver">V18</span><button type="button" class="status installbtn" id="installBtn" hidden>Install app</button></div>
+<div class="statusrow"><span id="status" class="status" hidden></span><span class="status ver">V19</span><button type="button" class="status installbtn" id="installBtn" hidden>Install app</button></div>
 <div class="installhelp" id="installhelp" hidden><b>Install this as an app</b><p id="installHow"></p><button type="button" class="chip quiet" id="installLater">Not now</button></div>
 
 <div class="connhelp" id="connhelp" role="alert" hidden>
@@ -1271,7 +1271,7 @@ li.job small{display:block; color:var(--fade)}
       <button type="button" class="theme" id="photoBack" aria-label="Back">← Back</button>
     </div></div>
     <h2 class="menuh">Print a photo</h2>
-    <p class="arthint" id="photoHint">Take a picture with your phone, or choose one you already have. If it is bigger than the paper it is shrunk to fit, then turned into black and white dots, the way the printer prints.</p>
+    <p class="arthint" id="photoHint">Take a picture with your phone, or choose one you already have. If it is bigger than the paper it is shrunk to fit, then lightened so it prints well, then turned into black and white dots, the way the printer prints.</p>
     <div class="camcard" id="thiscard">
       <h3 class="camh">Take a picture with this phone</h3>
       <p class="arthint">Uses the camera in the device you are holding right now and sends the picture straight to this page. The browser will ask to use the camera: tap Allow.</p>
@@ -1293,6 +1293,7 @@ li.job small{display:block; color:var(--fade)}
       <div id="photoPreview">
         <div class="photopaper"><canvas id="photoCanvas" aria-label="What the photo will look like on the paper"></canvas></div>
         <div class="photoctl">
+          <label>Auto-lighten <input type="range" id="photoAuto" min="0" max="100" value="100"></label>
           <label>Brightness <input type="range" id="photoBright" min="-80" max="80" value="0"></label>
           <label>Contrast <input type="range" id="photoContrast" min="50" max="220" value="100"></label>
         </div>
@@ -2414,7 +2415,7 @@ async function photoLoad(file){
   const wx = work.getContext("2d"); wx.imageSmoothingQuality = "high"; wx.drawImage(img, 0, 0, iw, ih);
   URL.revokeObjectURL(url);
   Object.assign(photo, {work, ws, ow, oh, iw, ih, crop:{x:0, y:0, w:iw, h:ih}});
-  $("#photoBright").value = 0; $("#photoContrast").value = 100;
+  $("#photoAuto").value = 100; $("#photoBright").value = 0; $("#photoContrast").value = 100;
   cropLeave(); $("#photoTools").hidden = false; $("#photoHint").hidden = true; menuNote("");
   photoBuild();
 }
@@ -2426,7 +2427,7 @@ function photoBuild(){                                                  // draws
   x.fillStyle = "#fff"; x.fillRect(0, 0, w, h); x.imageSmoothingQuality = "high"; x.drawImage(work, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
   const d = x.getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
   for (let i = 0; i < g.length; i++) g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
-  photo.gray = g; photo.w = w; photo.h = h;
+  photo.gray = g; photo.w = w; photo.h = h; photo.auto = photoAutoLevels(g);
   const whole = crop.w >= iw - 0.5 && crop.h >= ih - 0.5, realScale = scale * ws;      // realScale: paper dots per pixel of the original photo
   photo.from = (whole ? ow + "×" + oh : "cropped " + Math.round(crop.w / ws) + "×" + Math.round(crop.h / ws) + " from " + ow + "×" + oh) + (realScale < 1 ? " shrunk to fit" : realScale > 1 ? " enlarged to fit" : "");
   photoDither(); updatePhotoPrint();
@@ -2492,10 +2493,28 @@ cropBox.addEventListener("pointermove", cropMove);
 document.querySelectorAll("#cropAsp .chip").forEach(b => b.onclick = () => cropSetAspect(+b.dataset.a));
 $("#photoCrop").onclick = cropOpen; $("#cropDone").onclick = cropDone; $("#cropReset").onclick = cropReset; $("#cropCancel").onclick = cropCancel;
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#cropUI").hidden){ e.stopImmediatePropagation(); cropCancel(); } }, true);
+/* Auto-lighten: thermal paper prints dark pictures as solid black blobs, so every photo is stretched to use the full range, then lightened until its average sits in the light-grey zone (about 62%). Photos that are already light are left alone. */
+const PHOTO_TARGET_MEAN = 0.62, PHOTO_BLACK_LIFT = 0.08;               // the target average brightness, and how far pure black is lifted so it never prints as a solid fill
+function photoAutoLevels(gray){
+  const hist = new Uint32Array(256); for (let i = 0; i < gray.length; i++) hist[Math.max(0, Math.min(255, gray[i] | 0))]++;
+  const n = gray.length, cut = n * 0.01; let lo = 0, hi = 255, acc = 0;
+  for (let v = 0; v < 256; v++){ acc += hist[v]; if (acc > cut){ lo = v; break; } }
+  acc = 0; for (let v = 255; v >= 0; v--){ acc += hist[v]; if (acc > cut){ hi = v; break; } }
+  if (hi - lo < 40){ const mid = (hi + lo) / 2; lo = Math.max(0, mid - 20); hi = Math.min(255, mid + 20); }
+  const meanAt = gm => { let t = 0; for (let v = 0; v < 256; v++) if (hist[v]) t += hist[v] * Math.pow(Math.max(0, Math.min(1, (v - lo) / (hi - lo))), gm); return t / n; };
+  let gm = 1;
+  if (meanAt(1) < PHOTO_TARGET_MEAN){ let a = 0.15, b = 1; for (let k = 0; k < 18; k++){ gm = (a + b) / 2; if (meanAt(gm) < PHOTO_TARGET_MEAN) b = gm; else a = gm; } gm = (a + b) / 2; }
+  return {lo, hi, gm};
+}
 function photoDither(){                                                 // brightness and contrast, then Floyd-Steinberg dots (black and white only, like the printer)
   const {w, h, gray} = photo; if (!gray) return;
   const b = +$("#photoBright").value, k = +$("#photoContrast").value / 100, g = new Float32Array(gray.length);
-  for (let i = 0; i < g.length; i++) g[i] = Math.max(0, Math.min(255, (gray[i] - 128) * k + 128 + b));
+  const as = +$("#photoAuto").value / 100, au = photo.auto || {lo:0, hi:255, gm:1}, span = au.hi - au.lo;
+  for (let i = 0; i < g.length; i++){
+    let v = gray[i];
+    if (as > 0){ const n = Math.pow(Math.max(0, Math.min(1, (v - au.lo) / span)), au.gm); v = v * (1 - as) + 255 * (PHOTO_BLACK_LIFT + (1 - PHOTO_BLACK_LIFT) * n) * as; }
+    g[i] = Math.max(0, Math.min(255, (v - 128) * k + 128 + b));
+  }
   const cv = $("#photoCanvas"); cv.width = w; cv.height = h;
   const ctx = cv.getContext("2d"), out = ctx.createImageData(w, h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){
@@ -2509,7 +2528,7 @@ function photoDither(){                                                 // brigh
   $("#photoInfo").textContent = photo.from + ". Prints " + (w / dpi).toFixed(1) + " by " + (h / dpi).toFixed(1) + " in.";
 }
 let ditherTimer = 0;
-["#photoBright", "#photoContrast"].forEach(q => $(q).addEventListener("input", () => { cancelAnimationFrame(ditherTimer); ditherTimer = requestAnimationFrame(photoDither); }));
+["#photoAuto", "#photoBright", "#photoContrast"].forEach(q => $(q).addEventListener("input", () => { cancelAnimationFrame(ditherTimer); ditherTimer = requestAnimationFrame(photoDither); }));
 $("#photoChoose").onclick = $("#photoAnother").onclick = () => { $("#photoFile").value = ""; $("#photoFile").click(); };
 $("#photoFile").addEventListener("change", () => { const f = $("#photoFile").files[0]; if (f) photoLoad(f); });
 /* this phone's camera: ask permission and show a live picture (falls back to the phone's own camera app) */
