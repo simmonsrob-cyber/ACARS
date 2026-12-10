@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rob’s Charleston Printer V19</title>
+<title>Rob’s Charleston Printer V20</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600;700&family=Libre+Caslon+Display&family=Libre+Caslon+Text:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
@@ -1109,7 +1109,7 @@ li.job small{display:block; color:var(--fade)}
   <h1 class="sign" id="title"><svg class="ic" aria-hidden="true"><use href="#moon"/></svg><span>Rob’s Charleston Printer</span><svg class="ic" aria-hidden="true"><use href="#palm"/></svg></h1>
 </header>
 <p class="tag">Leave a note on the desk.</p>
-<div class="statusrow"><span id="status" class="status" hidden></span><span class="status ver">V19</span><button type="button" class="status installbtn" id="installBtn" hidden>Install app</button></div>
+<div class="statusrow"><span id="status" class="status" hidden></span><span class="status ver">V20</span><button type="button" class="status installbtn" id="installBtn" hidden>Install app</button></div>
 <div class="installhelp" id="installhelp" hidden><b>Install this as an app</b><p id="installHow"></p><button type="button" class="chip quiet" id="installLater">Not now</button></div>
 
 <div class="connhelp" id="connhelp" role="alert" hidden>
@@ -1294,7 +1294,7 @@ li.job small{display:block; color:var(--fade)}
         <div class="photopaper"><canvas id="photoCanvas" aria-label="What the photo will look like on the paper"></canvas></div>
         <div class="photoctl">
           <label>Auto-lighten <input type="range" id="photoAuto" min="0" max="100" value="100"></label>
-          <label>Brightness <input type="range" id="photoBright" min="-80" max="80" value="0"></label>
+          <label>Brightness <input type="range" id="photoBright" min="-80" max="80" value="30"></label>
           <label>Contrast <input type="range" id="photoContrast" min="50" max="220" value="100"></label>
         </div>
         <p class="arthint" id="photoInfo"></p>
@@ -2415,7 +2415,7 @@ async function photoLoad(file){
   const wx = work.getContext("2d"); wx.imageSmoothingQuality = "high"; wx.drawImage(img, 0, 0, iw, ih);
   URL.revokeObjectURL(url);
   Object.assign(photo, {work, ws, ow, oh, iw, ih, crop:{x:0, y:0, w:iw, h:ih}});
-  $("#photoAuto").value = 100; $("#photoBright").value = 0; $("#photoContrast").value = 100;
+  $("#photoAuto").value = 100; $("#photoBright").value = 30; $("#photoContrast").value = 100;
   cropLeave(); $("#photoTools").hidden = false; $("#photoHint").hidden = true; menuNote("");
   photoBuild();
 }
